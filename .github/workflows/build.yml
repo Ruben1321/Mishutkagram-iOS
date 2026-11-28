@@ -40,7 +40,7 @@ jobs:
 
       - name: Build the App
         run: |
-          set -x
+          set -xo pipefail
 
           # source code paths are included in the final binary, so we need to make them stable across builds
           SOURCE_DIR=/Users/Shared/telegram-ios
@@ -59,15 +59,18 @@ jobs:
           echo "BUILD_NUMBER=$(echo $BUILD_NUMBER)" >> $GITHUB_ENV
           echo "APP_VERSION=$(echo $APP_VERSION)" >> $GITHUB_ENV
 
-          python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
-          python3 -u build-system/Make/Make.py \
-            --overrideXcodeVersion \
-            --bazelUserRoot="$BAZEL_USER_ROOT" \
-            build \
-            --configurationPath="build-system/appstore-configuration.json" \
-            --codesigningInformationPath=build-system/fake-codesigning \
-            --configuration=release_arm64 \
-            --buildNumber="$BUILD_NUMBER"
+          (
+            python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
+            python3 -u build-system/Make/Make.py \
+              --overrideXcodeVersion \
+              --bazelUserRoot="$BAZEL_USER_ROOT" \
+              build \
+              --continueOnError \
+              --configurationPath="build-system/appstore-configuration.json" \
+              --codesigningInformationPath=build-system/fake-codesigning \
+              --configuration=release_arm64 \
+              --buildNumber="$BUILD_NUMBER"
+          ) 2>&1 | tee /Users/Shared/telegram-ios/build.log
 
           # collect ipa
           OUTPUT_PATH="build/artifacts"
@@ -92,6 +95,19 @@ jobs:
           done
           if [ -n "$(ls -A build/DSYMs 2>/dev/null)" ]; then
             zip -r "./$OUTPUT_PATH/Telegram.DSYMs.zip" build/DSYMs 1>/dev/null
+          fi
+
+      - name: Publish Build Log on Failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -f /Users/Shared/telegram-ios/build.log ]; then
+            tail -n 100 /Users/Shared/telegram-ios/build.log > /tmp/error_tail.txt
+            gh release create "ci-log-${{ github.run_id }}" /Users/Shared/telegram-ios/build.log \
+              --prerelease \
+              --title "CI Log (${{ github.run_id }})" \
+              --notes-file /tmp/error_tail.txt || true
           fi
 
       - name: Create Release and Upload Artifacts

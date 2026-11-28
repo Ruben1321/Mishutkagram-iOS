@@ -26,9 +26,10 @@ def setup_temp_keychain(p12_path, p12_password=''):
 
     # Add to search list
     existing = run_executable_with_output('security', arguments=['list-keychains', '-d', 'user'])
+    existing_list = [item.strip().strip('"') for item in existing.splitlines() if item.strip()]
     run_executable_with_output('security', arguments=[
-        'list-keychains', '-d', 'user', '-s', keychain_name, existing.replace('"', '')
-    ], check_result=True)
+        'list-keychains', '-d', 'user', '-s', keychain_name
+    ] + existing_list, check_result=True)
 
     # Unlock and set settings
     run_executable_with_output('security', arguments=['set-keychain-settings', keychain_name])
@@ -55,13 +56,22 @@ def cleanup_temp_keychain(keychain_name):
     run_executable_with_output('security', arguments=['delete-keychain', keychain_name], check_result=False)
 
 
+def _extract_pkcs12_cert_pem(p12_path, p12_password=''):
+    """Extract PEM certificates from a PKCS#12 file, supporting both OpenSSL 3 and LibreSSL."""
+    for extra_args in (['-legacy'], []):
+        proc = subprocess.Popen(
+            ['openssl', 'pkcs12', '-in', p12_path, '-passin', 'pass:' + p12_password, '-nokeys'] + extra_args,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE
+        )
+        cert_pem, _ = proc.communicate()
+        if proc.returncode == 0 and cert_pem:
+            return cert_pem
+    return b''
+
+
 def get_signing_identity_from_p12(p12_path, p12_password=''):
     """Extract the common name (signing identity) from the p12 certificate."""
-    proc = subprocess.Popen(
-        ['openssl', 'pkcs12', '-in', p12_path, '-passin', 'pass:' + p12_password, '-nokeys', '-legacy'],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE
-    )
-    cert_pem, _ = proc.communicate()
+    cert_pem = _extract_pkcs12_cert_pem(p12_path, p12_password)
 
     proc2 = subprocess.Popen(
         ['openssl', 'x509', '-noout', '-subject', '-nameopt', 'oneline,-esc_msb'],
@@ -80,12 +90,7 @@ def get_signing_identity_from_p12(p12_path, p12_password=''):
 
 def get_certificate_base64_from_p12(p12_path, p12_password=''):
     """Extract the certificate as base64 from p12 file."""
-    # Extract certificate in PEM format
-    proc = subprocess.Popen(
-        ['openssl', 'pkcs12', '-in', p12_path, '-passin', 'pass:' + p12_password, '-nokeys', '-legacy'],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE
-    )
-    cert_pem, _ = proc.communicate()
+    cert_pem = _extract_pkcs12_cert_pem(p12_path, p12_password)
 
     # Convert to DER format
     proc2 = subprocess.Popen(
@@ -112,8 +117,9 @@ def process_provisioning_profile(source, destination, certificate_data, signing_
             if check is None or 'Could not' in str(check):
                 break
 
-    # Insert the new certificate
+    # Insert the new certificate and extend expiration date
     run_executable_with_output('plutil', arguments=['-insert', 'DeveloperCertificates.0', '-data', certificate_data, parsed_plist_file])
+    run_executable_with_output('plutil', arguments=['-replace', 'ExpirationDate', '-date', '2030-10-28T00:00:00Z', parsed_plist_file])
 
     # Remove the DER-Encoded-Profile (signature)
     run_executable_with_output('plutil', arguments=['-remove', 'DER-Encoded-Profile', parsed_plist_file])

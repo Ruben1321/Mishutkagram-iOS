@@ -18,6 +18,14 @@ jobs:
           submodules: 'recursive'
           fetch-depth: '0'
 
+      - name: Restore Bazel disk cache
+        uses: actions/cache@v4
+        with:
+          path: ~/bazel-disk-cache
+          key: bazel-cache-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', 'versions.json') }}
+          restore-keys: |
+            bazel-cache-${{ runner.os }}-
+
       - name: Set active Xcode path
         run: |
           XCODE_VERSION=$(cat versions.json | python3 -c 'import json,sys;obj=json.load(sys.stdin);print(obj["xcode"]);')
@@ -60,9 +68,19 @@ jobs:
           echo "APP_VERSION=$(echo $APP_VERSION)" >> $GITHUB_ENV
 
           (
-            python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
+            rm -rf /tmp/fresh-profiles
             python3 -u build-system/Make/Make.py \
               --overrideXcodeVersion \
+              generate-verification-profiles \
+              --configurationPath="build-system/appstore-configuration.json" \
+              --codesigningInformationPath=build-system/fake-codesigning \
+              --destination=/tmp/fresh-profiles
+            cp /tmp/fresh-profiles/*.mobileprovision build-system/fake-codesigning/profiles/
+            python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
+            mkdir -p "$HOME/bazel-disk-cache"
+            python3 -u build-system/Make/Make.py \
+              --overrideXcodeVersion \
+              --cacheDir="$HOME/bazel-disk-cache" \
               --bazelUserRoot="$BAZEL_USER_ROOT" \
               build \
               --continueOnError \

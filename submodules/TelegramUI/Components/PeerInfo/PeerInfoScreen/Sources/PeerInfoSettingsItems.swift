@@ -19,6 +19,7 @@ enum SettingsSection: Int, CaseIterable {
     case phone
     case accounts
     case myProfile
+    case mishutkagram
     case wallet
     case proxy
     case apps
@@ -221,6 +222,10 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
             appIndex += 1
         }
     }
+    
+    items[.mishutkagram]!.append(PeerInfoScreenDisclosureItem(id: 0, text: "Mishutkagram", icon: PresentationResourcesSettings.aiTools, action: {
+        interaction.openSettings(.mishutkagram)
+    }))
     
     items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 1, text: presentationData.strings.Settings_SavedMessages, icon: PresentationResourcesSettings.savedMessages, action: {
         interaction.openSettings(.savedMessages)

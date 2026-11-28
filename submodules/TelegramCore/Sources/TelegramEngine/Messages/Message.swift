@@ -284,6 +284,10 @@ public extension EngineMessage {
         return self._asMessage().editedTime
     }
 
+    var deletedTime: Int32? {
+        return self._asMessage().deletedTime
+    }
+
     var sourceAuthorInfo: SourceAuthorInfoMessageAttribute? {
         return self._asMessage().sourceAuthorInfo
     }

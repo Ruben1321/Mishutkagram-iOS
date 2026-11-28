@@ -274,6 +274,11 @@ extension ReplayContext {
     }
     
     func applyDeleteMessagesWithGlobalIds(_ ids: [Int32]) {
+        if MishutkaAntiDeleteSettings.isEnabled {
+            let messageIds = transaction.messageIdsForGlobalIds(ids)
+            _internal_markMessagesAsDeleted(transaction: transaction, ids: messageIds)
+            return
+        }
         var resourceIds: [MediaResourceId] = []
         transaction.deleteMessagesWithGlobalIds(ids, forEachMedia: { media in
             addMessageMediaResourceIdsToRemove(media: media, resourceIds: &resourceIds)
@@ -285,6 +290,20 @@ extension ReplayContext {
     }
     
     func applyDeleteMessages(_ ids: [MessageId]) {
+        if MishutkaAntiDeleteSettings.isEnabled {
+            let cloudIds = ids.filter { $0.namespace == Namespaces.Message.Cloud && $0.peerId.namespace != Namespaces.Peer.SecretChat }
+            let otherIds = ids.filter { $0.namespace != Namespaces.Message.Cloud || $0.peerId.namespace == Namespaces.Peer.SecretChat }
+            if !cloudIds.isEmpty {
+                _internal_markMessagesAsDeleted(transaction: transaction, ids: cloudIds)
+            }
+            if !otherIds.isEmpty {
+                _internal_deleteMessages(transaction: transaction, mediaBox: mediaBox, ids: otherIds, manualAddMessageThreadStatsDifference: { id, add, remove in
+                    self.addMessageThreadStatsDifference(threadKey: id, remove: remove, addedMessagePeer: nil, addedMessageId: nil, isOutgoing: false)
+                })
+                deletedMessageIds.append(contentsOf: otherIds.map { .messageId($0) })
+            }
+            return
+        }
         _internal_deleteMessages(transaction: transaction, mediaBox: mediaBox, ids: ids, manualAddMessageThreadStatsDifference: { id, add, remove in
             self.addMessageThreadStatsDifference(threadKey: id, remove: remove, addedMessagePeer: nil, addedMessageId: nil, isOutgoing: false)
         })

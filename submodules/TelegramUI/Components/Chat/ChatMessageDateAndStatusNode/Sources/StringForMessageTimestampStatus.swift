@@ -258,5 +258,9 @@ public func stringForMessageTimestampStatus(
         }
     }
     
+    if message.deletedTime != nil {
+        dateText = "🗑 \(dateText)"
+    }
+    
     return dateText
 }

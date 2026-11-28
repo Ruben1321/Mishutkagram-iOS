@@ -16,15 +16,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: 'recursive'
-          fetch-depth: '0'
+          fetch-depth: '1'
 
       - name: Restore Bazel disk cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ~/bazel-disk-cache
-          key: bazel-cache-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', 'versions.json') }}
+          key: bazel-cache-${{ runner.os }}-dbg-${{ hashFiles('MODULE.bazel.lock', 'versions.json') }}-${{ github.run_id }}
           restore-keys: |
-            bazel-cache-${{ runner.os }}-
+            bazel-cache-${{ runner.os }}-dbg-${{ hashFiles('MODULE.bazel.lock', 'versions.json') }}-
+            bazel-cache-${{ runner.os }}-dbg-
 
       - name: Set active Xcode path
         run: |
@@ -61,9 +62,7 @@ jobs:
           BUILD_NUMBER_OFFSET="$(cat build_number_offset)"
 
           export APP_VERSION=$(cat versions.json | python3 -c 'import json,sys;obj=json.load(sys.stdin);print(obj["app"]);')
-          export COMMIT_COUNT=$(git rev-list --count HEAD)
-          export COMMIT_COUNT="$(($COMMIT_COUNT+$BUILD_NUMBER_OFFSET))"
-          export BUILD_NUMBER="$COMMIT_COUNT"
+          export BUILD_NUMBER=$((BUILD_NUMBER_OFFSET + GITHUB_RUN_NUMBER))
           echo "BUILD_NUMBER=$(echo $BUILD_NUMBER)" >> $GITHUB_ENV
           echo "APP_VERSION=$(echo $APP_VERSION)" >> $GITHUB_ENV
 
@@ -83,10 +82,10 @@ jobs:
               --cacheDir="$HOME/bazel-disk-cache" \
               --bazelUserRoot="$BAZEL_USER_ROOT" \
               build \
-              --continueOnError \
+              --disableExtensions \
               --configurationPath="build-system/appstore-configuration.json" \
               --codesigningInformationPath=build-system/fake-codesigning \
-              --configuration=release_arm64 \
+              --configuration=debug_arm64 \
               --buildNumber="$BUILD_NUMBER"
           ) 2>&1 | tee /Users/Shared/telegram-ios/build.log
 
@@ -97,7 +96,7 @@ jobs:
           if [ -e bazel-bin/Telegram/Telegram.ipa ]; then
             cp -L bazel-bin/Telegram/Telegram.ipa "$OUTPUT_PATH/Telegram.ipa"
           else
-            for f in bazel-out/applebin_ios-ios_arm*-opt-ST-*/bin/Telegram/Telegram.ipa; do
+            for f in bazel-out/*ios_arm*/bin/Telegram/Telegram.ipa; do
               if [ -e "$f" ]; then
                 cp "$f" "$OUTPUT_PATH/Telegram.ipa"
               fi
@@ -106,7 +105,7 @@ jobs:
 
           # collect dsym
           mkdir -p build/DSYMs
-          for f in bazel-out/applebin_ios-ios_arm*-opt-ST-*/bin/Telegram/*.dSYM; do
+          for f in bazel-out/*ios_arm*/bin/Telegram/*.dSYM; do
             if [ -e "$f" ]; then
               cp -R "$f" build/DSYMs/
             fi
@@ -114,6 +113,13 @@ jobs:
           if [ -n "$(ls -A build/DSYMs 2>/dev/null)" ]; then
             zip -r "./$OUTPUT_PATH/Telegram.DSYMs.zip" build/DSYMs 1>/dev/null
           fi
+
+      - name: Save Bazel disk cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/bazel-disk-cache
+          key: bazel-cache-${{ runner.os }}-dbg-${{ hashFiles('MODULE.bazel.lock', 'versions.json') }}-${{ github.run_id }}
 
       - name: Publish Build Log on Failure
         if: failure()
@@ -142,5 +148,5 @@ jobs:
           else
             gh release create "$TAG" $FILES \
               --title "Telegram ${{ env.APP_VERSION }} (${{ env.BUILD_NUMBER }})" \
-              --notes "Unsigned build of Mishutkagram for iOS ${{ env.APP_VERSION }} (${{ env.BUILD_NUMBER }})"
+              --notes "Fast debug_arm64 build of Mishutkagram for iOS ${{ env.APP_VERSION }} (${{ env.BUILD_NUMBER }})"
           fi

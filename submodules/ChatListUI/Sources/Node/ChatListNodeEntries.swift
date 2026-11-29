@@ -678,6 +678,9 @@ func chatListNodeEntriesForView(view: EngineChatList, state: ChatListNodeState, 
     var hasPinned = false
     
     loop: for entry in view.items {
+        if MishutkaSettings.shouldFilterChatFromList(entry.renderedPeer.peerId) {
+            continue
+        }
         var peerId: EnginePeer.Id?
         var threadId: Int64?
         var activityItemId: ChatListNodePeerInputActivities.ItemId?

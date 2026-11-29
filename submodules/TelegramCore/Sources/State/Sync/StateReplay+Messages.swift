@@ -336,7 +336,31 @@ extension ReplayContext {
                 generatedEvent = reactionGeneratedEvent(previousMessage.reactionsAttribute, message.reactionsAttribute, message: message, transaction: transaction)
             }
 
-            return .update(mergedServerMessageUpdate(previous: previousMessage, updated: message))
+            var merged = mergedServerMessageUpdate(previous: previousMessage, updated: message)
+            if MishutkaSettings.editHistoryEnabled && !previousMessage.text.isEmpty && previousMessage.text != message.text {
+                var entries = previousMessage.editHistory
+                entries.append(MishutkaEditHistoryEntry(timestamp: previousMessage.editedTime ?? previousMessage.timestamp, text: previousMessage.text))
+                var updatedAttributes = merged.attributes.filter { !($0 is EditHistoryMessageAttribute) }
+                updatedAttributes.append(EditHistoryMessageAttribute(entries: entries))
+                merged = StoreMessage(
+                    id: merged.id,
+                    customStableId: merged.customStableId,
+                    globallyUniqueId: merged.globallyUniqueId,
+                    groupingKey: merged.groupingKey,
+                    threadId: merged.threadId,
+                    timestamp: merged.timestamp,
+                    flags: merged.flags,
+                    tags: merged.tags,
+                    globalTags: merged.globalTags,
+                    localTags: merged.localTags,
+                    forwardInfo: merged.forwardInfo,
+                    authorId: merged.authorId,
+                    text: merged.text,
+                    attributes: updatedAttributes,
+                    media: merged.media
+                )
+            }
+            return .update(merged)
         })
         // A fetch in flight may be bringing the message with its old content, over the edited one or, with none stored
         // here, instead of it; it stores this edit in its place (Postbox's record of recent edits,

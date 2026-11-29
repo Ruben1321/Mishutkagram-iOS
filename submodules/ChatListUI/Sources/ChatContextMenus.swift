@@ -367,6 +367,11 @@ func chatContextMenuItems(context: AccountContext, peerId: EnginePeer.Id, promoI
                         }
                         
                         if !isCommunity {
+                            let isHidden = MishutkaSettings.isChatHidden(peerId)
+                            items.append(.action(ContextMenuActionItem(text: isHidden ? "Показать чат" : "Скрыть чат", icon: { theme in generateTintedImage(image: UIImage(bundleImageName: isHidden ? "Chat/Context Menu/Eye" : "Chat/Context Menu/Hide"), color: theme.contextMenu.primaryColor) }, action: { _, f in
+                                MishutkaSettings.toggleChatHidden(peerId)
+                                f(.default)
+                            })))
                             if isUnread {
                                 items.append(.action(ContextMenuActionItem(text: strings.ChatList_Context_MarkAsRead, icon: { theme in generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/MarkAsRead"), color: theme.contextMenu.primaryColor) }, action: { _, f in
                                     let _ = context.engine.messages.togglePeersUnreadMarkInteractively(peerIds: [peerId], setToValue: nil).startStandalone()

@@ -288,6 +288,10 @@ public extension EngineMessage {
         return self._asMessage().deletedTime
     }
 
+    var editHistory: [MishutkaEditHistoryEntry] {
+        return self._asMessage().editHistory
+    }
+
     var sourceAuthorInfo: SourceAuthorInfoMessageAttribute? {
         return self._asMessage().sourceAuthorInfo
     }

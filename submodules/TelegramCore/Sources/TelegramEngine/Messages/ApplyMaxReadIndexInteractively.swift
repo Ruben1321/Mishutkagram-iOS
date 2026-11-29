@@ -31,6 +31,9 @@ func _internal_applyMaxReadIndexInteractively(postbox: Postbox, stateManager: Ac
 /// intent - can say it did nothing rather than claim success.
 func _internal_applyMaxReadMessageIdInteractively(postbox: Postbox, stateManager: AccountStateManager, messageId: MessageId) -> Signal<Bool, NoError> {
     return postbox.transaction { transaction -> Bool in
+        if MishutkaSettings.ghostReadEnabled {
+            return false
+        }
         guard messageId.peerId.namespace != Namespaces.Peer.SecretChat else {
             return false
         }
@@ -45,6 +48,9 @@ func _internal_applyMaxReadMessageIdInteractively(postbox: Postbox, stateManager
 }
 
 func _internal_applyMaxReadIndexInteractively(transaction: Transaction, stateManager: AccountStateManager, index: MessageIndex) {
+    if MishutkaSettings.ghostReadEnabled {
+        return
+    }
     // A channel the account is not a member of has no read state on the server
     // (NonMemberChannelReadState.swift): nothing moves locally and no push is queued.
     guard peerKeepsReadState(transaction.getPeer(index.id.peerId)) else {

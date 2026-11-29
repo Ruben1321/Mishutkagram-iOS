@@ -1815,6 +1815,35 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             }
         }
         
+        if let message = messages.first, !message.editHistory.isEmpty {
+            let history = message.editHistory
+            actions.append(.action(ContextMenuActionItem(text: "История изменений (\(history.count))", icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Edit"), color: theme.actionSheet.primaryTextColor)
+            }, action: { c, _ in
+                let formatted = history.enumerated().map { idx, entry -> String in
+                    let date = Date(timeIntervalSince1970: TimeInterval(entry.timestamp))
+                    let df = DateFormatter()
+                    df.dateFormat = "dd.MM HH:mm:ss"
+                    return "[\(idx + 1)] \(df.string(from: date)):\n\(entry.text)"
+                }.joined(separator: "\n\n")
+                c?.dismiss(completion: {
+                    let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+                    let alert = textAlertController(
+                        context: context,
+                        title: "История изменений",
+                        text: formatted,
+                        actions: [
+                            TextAlertAction(type: .defaultAction, title: "Скопировать", action: {
+                                UIPasteboard.general.string = formatted
+                            }),
+                            TextAlertAction(type: .genericAction, title: presentationData.strings.Common_OK, action: {})
+                        ]
+                    )
+                    interfaceInteraction.chatController()?.present(alert, in: .window(.root))
+                })
+            })))
+        }
+        
         if let message = messages.first, let copyLinkKind = chatMessageCopyLinkKind(message: message), let channel = message.peers[message.id.peerId] as? TelegramChannel, !isReplyThreadHead, !isMigrated {
             actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuCopyLink, icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Link"), color: theme.actionSheet.primaryTextColor)

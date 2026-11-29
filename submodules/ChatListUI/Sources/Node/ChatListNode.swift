@@ -2233,8 +2233,22 @@ public final class ChatListNode: ListViewImpl {
         }
         |> distinctUntilChanged
         
+        let hiddenChatsTick = Signal<Int, NoError> { subscriber in
+            subscriber.putNext(0)
+            var count = 0
+            let observer = NotificationCenter.default.addObserver(forName: MishutkaSettings.hiddenChatsChangedNotification, object: nil, queue: nil) { _ in
+                count += 1
+                subscriber.putNext(count)
+            }
+            return ActionDisposable {
+                NotificationCenter.default.removeObserver(observer)
+            }
+        }
+        let hideArchivedFolderByDefaultWithHidden = combineLatest(hideArchivedFolderByDefault, hiddenChatsTick)
+        |> map { value, _ in return value }
+        
         let chatListNodeViewTransition = combineLatest(queue: viewProcessingQueue,
-            hideArchivedFolderByDefault,
+            hideArchivedFolderByDefaultWithHidden,
             displayArchiveIntro,
             storageInfo,
             savedMessagesPeer,

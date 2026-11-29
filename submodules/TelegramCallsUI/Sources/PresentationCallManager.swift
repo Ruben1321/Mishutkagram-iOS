@@ -448,7 +448,11 @@ public final class PresentationCallManagerImpl: PresentationCallManager {
         if let alreadyInCallType, !endCurrentIfAny {
             return .alreadyInProgress(alreadyInCallType)
         }
-        if let _ = callKitIntegrationIfEnabled(self.callKitIntegration, settings: self.callSettings) {
+        let proceedWithCall: () -> Void = { [weak self] in
+            guard let self else {
+                return
+            }
+            if let _ = callKitIntegrationIfEnabled(self.callKitIntegration, settings: self.callSettings) {
             let begin: () -> Void = { [weak self] in
                 guard let strongSelf = self else {
                     return
@@ -584,6 +588,23 @@ public final class PresentationCallManagerImpl: PresentationCallManager {
             } else {
                 begin()
             }
+        }
+        }
+        if MishutkaSettings.confirmCallsEnabled {
+            let (presentationData, present, _) = self.getDeviceAccessData()
+            present(textAlertController(
+                sharedContext: context.sharedContext,
+                title: isVideo ? "Видеозвонок" : "Аудиозвонок",
+                text: isVideo ? "Вы действительно хотите начать видеозвонок?" : "Вы действительно хотите позвонить?",
+                actions: [
+                    TextAlertAction(type: .genericAction, title: presentationData.strings.Common_Cancel, action: {}),
+                    TextAlertAction(type: .defaultAction, title: "Позвонить", action: {
+                        proceedWithCall()
+                    })
+                ]
+            ), nil)
+        } else {
+            proceedWithCall()
         }
         return .requested
     }

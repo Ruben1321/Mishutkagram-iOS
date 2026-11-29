@@ -258,6 +258,9 @@ public func stringForMessageTimestampStatus(
         }
     }
     
+    if !message.editHistory.isEmpty {
+        dateText = "✏️ \(dateText)"
+    }
     if message.deletedTime != nil {
         dateText = "🗑 \(dateText)"
     }
